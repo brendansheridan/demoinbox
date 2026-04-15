@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>66.0</apiVersion>
+    <description>Listens for ConversationInsightEvent platform events fired by Conversation Intelligence. When an insight is detected (e.g., competitor mention, pricing keyword, escalation signal), this flow creates a Task for the agent's manager and logs the insight details. This is the real-time alternative to the scheduled-path polling pattern.</description>
+    <environments>Default</environments>
+    <interviewLabel>Conversation Insight Event Handler {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Conversation Insight Event Handler</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>decision_Insight_Type</targetReference>
+        </connector>
+        <object>ConversationInsightEvent</object>
+        <triggerType>PlatformEvent</triggerType>
+    </start>
+
+    <!-- ============================================================ -->
+    <!-- DECISION: Route based on InsightTypeName                     -->
+    <!-- ============================================================ -->
+
+    <decisions>
+        <name>decision_Insight_Type</name>
+        <label>Check Insight Type</label>
+        <locationX>314</locationX>
+        <locationY>168</locationY>
+        <defaultConnector>
+            <targetReference>create_General_Insight_Task</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Other Insight Types</defaultConnectorLabel>
+        <rules>
+            <name>outcome_Competitor_Mention</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.InsightTypeName</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <stringValue>Competitor</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>create_Competitor_Alert_Task</targetReference>
+            </connector>
+            <label>Competitor Mention</label>
+        </rules>
+        <rules>
+            <name>outcome_Escalation</name>
+            <conditionLogic>or</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.InsightTypeName</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <stringValue>Escalation</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$Record.InsightTypeName</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <stringValue>Complaint</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>create_Escalation_Task</targetReference>
+            </connector>
+            <label>Escalation or Complaint</label>
+        </rules>
+    </decisions>
+
+    <!-- ============================================================ -->
+    <!-- ACTIONS: Create Tasks based on insight type                  -->
+    <!-- ============================================================ -->
+
+    <recordCreates>
+        <name>create_Competitor_Alert_Task</name>
+        <label>Create Competitor Alert Task</label>
+        <locationX>50</locationX>
+        <locationY>348</locationY>
+        <inputAssignments>
+            <field>Subject</field>
+            <value>
+                <elementReference>formula_Competitor_Subject</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Description</field>
+            <value>
+                <elementReference>formula_Insight_Description</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Priority</field>
+            <value>
+                <stringValue>High</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Status</field>
+            <value>
+                <stringValue>Not Started</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ActivityDate</field>
+            <value>
+                <elementReference>formula_Today</elementReference>
+            </value>
+        </inputAssignments>
+        <object>Task</object>
+    </recordCreates>
+
+    <recordCreates>
+        <name>create_Escalation_Task</name>
+        <label>Create Escalation Task</label>
+        <locationX>314</locationX>
+        <locationY>348</locationY>
+        <inputAssignments>
+            <field>Subject</field>
+            <value>
+                <elementReference>formula_Escalation_Subject</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Description</field>
+            <value>
+                <elementReference>formula_Insight_Description</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Priority</field>
+            <value>
+                <stringValue>High</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Status</field>
+            <value>
+                <stringValue>Not Started</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ActivityDate</field>
+            <value>
+                <elementReference>formula_Today</elementReference>
+            </value>
+        </inputAssignments>
+        <object>Task</object>
+    </recordCreates>
+
+    <recordCreates>
+        <name>create_General_Insight_Task</name>
+        <label>Create General Insight Task</label>
+        <locationX>578</locationX>
+        <locationY>348</locationY>
+        <inputAssignments>
+            <field>Subject</field>
+            <value>
+                <elementReference>formula_General_Subject</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Description</field>
+            <value>
+                <elementReference>formula_Insight_Description</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Priority</field>
+            <value>
+                <stringValue>Normal</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Status</field>
+            <value>
+                <stringValue>Not Started</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ActivityDate</field>
+            <value>
+                <elementReference>formula_Due_Tomorrow</elementReference>
+            </value>
+        </inputAssignments>
+        <object>Task</object>
+    </recordCreates>
+
+    <!-- ============================================================ -->
+    <!-- FORMULAS                                                      -->
+    <!-- ============================================================ -->
+
+    <formulas>
+        <name>formula_Competitor_Subject</name>
+        <dataType>String</dataType>
+        <expression>"ALERT: Competitor mentioned - " &amp; {!$Record.InsightTypeName} &amp; " [" &amp; {!$Record.InsightChannelType} &amp; "]"</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_Escalation_Subject</name>
+        <dataType>String</dataType>
+        <expression>"ESCALATION: " &amp; {!$Record.InsightTypeName} &amp; " detected on " &amp; {!$Record.InsightChannelType} &amp; " channel"</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_General_Subject</name>
+        <dataType>String</dataType>
+        <expression>"Conversation Insight: " &amp; {!$Record.InsightTypeName}</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_Insight_Description</name>
+        <dataType>String</dataType>
+        <expression>"Conversation Intelligence detected an insight during a live interaction." &amp; BR() &amp; BR() &amp;
+"Insight Type: " &amp; {!$Record.InsightTypeName} &amp; BR() &amp;
+"Type Key: " &amp; {!$Record.InsightTypeKey} &amp; BR() &amp;
+"Channel: " &amp; {!$Record.InsightChannelType} &amp; BR() &amp;
+"Detail: " &amp; {!$Record.Detail} &amp; BR() &amp;
+"Owner: " &amp; {!$Record.InsightOwner} &amp; BR() &amp;
+"Event UUID: " &amp; {!$Record.EventUuid}</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_Today</name>
+        <dataType>Date</dataType>
+        <expression>TODAY()</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_Due_Tomorrow</name>
+        <dataType>Date</dataType>
+        <expression>TODAY() + 1</expression>
+    </formulas>
+
+    <status>Draft</status>
+</Flow>

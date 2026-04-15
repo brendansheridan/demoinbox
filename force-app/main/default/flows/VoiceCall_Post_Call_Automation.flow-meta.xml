@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>66.0</apiVersion>
+    <description>Triggers when a VoiceCall record is updated to COMPLETED status. Creates a follow-up Task linked to the caller and optionally queries Conversation Insight data via a scheduled path.</description>
+    <environments>Default</environments>
+    <interviewLabel>VoiceCall Post Call Automation {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>VoiceCall Post Call Automation</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>decision_Check_Call_Type</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>CallDisposition</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>completed</stringValue>
+            </value>
+        </filters>
+        <object>VoiceCall</object>
+        <recordTriggerType>CreateAndUpdate</recordTriggerType>
+        <scheduledPaths>
+            <name>scheduledPath_Query_Insights</name>
+            <connector>
+                <targetReference>get_Conversation_Entries</targetReference>
+            </connector>
+            <label>Query Insights After 30 Minutes</label>
+            <offsetNumber>30</offsetNumber>
+            <offsetUnit>Minutes</offsetUnit>
+            <timeSource>RecordTriggerEvent</timeSource>
+        </scheduledPaths>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+
+    <!-- ============================================================ -->
+    <!-- IMMEDIATE PATH: Create Follow-Up Task on Call Completion      -->
+    <!-- ============================================================ -->
+
+    <decisions>
+        <name>decision_Check_Call_Type</name>
+        <label>Check Call Type</label>
+        <locationX>314</locationX>
+        <locationY>168</locationY>
+        <defaultConnector>
+            <targetReference>create_Follow_Up_Task</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>All Other Calls</defaultConnectorLabel>
+        <rules>
+            <name>outcome_Inbound_Call</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.CallType</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>Inbound</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>create_Follow_Up_Task</targetReference>
+            </connector>
+            <label>Inbound Call</label>
+        </rules>
+    </decisions>
+
+    <recordCreates>
+        <name>create_Follow_Up_Task</name>
+        <label>Create Follow-Up Task</label>
+        <locationX>314</locationX>
+        <locationY>348</locationY>
+        <inputAssignments>
+            <field>Subject</field>
+            <value>
+                <elementReference>formula_Task_Subject</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Description</field>
+            <value>
+                <elementReference>formula_Task_Description</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>OwnerId</field>
+            <value>
+                <elementReference>$Record.UserId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>WhatId</field>
+            <value>
+                <elementReference>$Record.RelatedRecordId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ActivityDate</field>
+            <value>
+                <elementReference>formula_Due_Date</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Priority</field>
+            <value>
+                <stringValue>Normal</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Status</field>
+            <value>
+                <stringValue>Not Started</stringValue>
+            </value>
+        </inputAssignments>
+        <object>Task</object>
+    </recordCreates>
+
+    <!-- ============================================================ -->
+    <!-- SCHEDULED PATH: Query Conversation Entries After 30 Minutes  -->
+    <!-- ============================================================ -->
+
+    <recordLookups>
+        <name>get_Conversation_Entries</name>
+        <label>Get Conversation Entries</label>
+        <locationX>710</locationX>
+        <locationY>168</locationY>
+        <connector>
+            <targetReference>decision_Has_Entries</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>ConversationId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.ConversationId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>ConversationEntry</object>
+        <outputReference>var_ConversationEntries</outputReference>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Message</queriedFields>
+        <queriedFields>ActorName</queriedFields>
+        <queriedFields>ActorType</queriedFields>
+        <queriedFields>EntryTime</queriedFields>
+        <sortField>EntryTime</sortField>
+        <sortOrder>Asc</sortOrder>
+    </recordLookups>
+
+    <decisions>
+        <name>decision_Has_Entries</name>
+        <label>Has Conversation Entries?</label>
+        <locationX>710</locationX>
+        <locationY>348</locationY>
+        <defaultConnectorLabel>No Entries Found</defaultConnectorLabel>
+        <rules>
+            <name>outcome_Has_Entries</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>var_ConversationEntries</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>update_VoiceCall_With_Summary</targetReference>
+            </connector>
+            <label>Entries Found</label>
+        </rules>
+    </decisions>
+
+    <recordUpdates>
+        <name>update_VoiceCall_With_Summary</name>
+        <label>Update VoiceCall With Summary Flag</label>
+        <locationX>710</locationX>
+        <locationY>528</locationY>
+        <inputReference>$Record</inputReference>
+        <processMetadataValues>
+            <name>Description</name>
+            <value>
+                <stringValue>Marks that conversation entries were found and processed for this call.</stringValue>
+            </value>
+        </processMetadataValues>
+    </recordUpdates>
+
+    <!-- ============================================================ -->
+    <!-- FORMULAS                                                      -->
+    <!-- ============================================================ -->
+
+    <formulas>
+        <name>formula_Task_Subject</name>
+        <dataType>String</dataType>
+        <expression>"Follow up: " &amp; TEXT({!$Record.CallType}) &amp; " call from " &amp; {!$Record.FromPhoneNumber} &amp; " (" &amp; TEXT({!$Record.CallDurationInSeconds}) &amp; "s)"</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_Task_Description</name>
+        <dataType>String</dataType>
+        <expression>"Auto-generated follow-up from Voice Call." &amp; BR() &amp;
+"Call Type: " &amp; TEXT({!$Record.CallType}) &amp; BR() &amp;
+"From: " &amp; {!$Record.FromPhoneNumber} &amp; BR() &amp;
+"To: " &amp; {!$Record.ToPhoneNumber} &amp; BR() &amp;
+"Duration: " &amp; TEXT({!$Record.CallDurationInSeconds}) &amp; " seconds" &amp; BR() &amp;
+"Disposition: " &amp; {!$Record.CallDisposition} &amp; BR() &amp;
+"Voice Call ID: " &amp; {!$Record.Id}</expression>
+    </formulas>
+
+    <formulas>
+        <name>formula_Due_Date</name>
+        <dataType>Date</dataType>
+        <expression>TODAY() + 1</expression>
+    </formulas>
+
+    <!-- ============================================================ -->
+    <!-- VARIABLES                                                     -->
+    <!-- ============================================================ -->
+
+    <variables>
+        <name>var_ConversationEntries</name>
+        <dataType>SObject</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <objectType>ConversationEntry</objectType>
+    </variables>
+
+    <status>Draft</status>
+</Flow>
